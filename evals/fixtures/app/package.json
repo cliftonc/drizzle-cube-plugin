@@ -1,0 +1,30 @@
+{
+  "name": "drizzle-cube-plugin-eval-fixture",
+  "private": true,
+  "type": "module",
+  "description": "Tiny app used by the plugin evals: gives prompts a real Drizzle schema and typechecks skill output against the published drizzle-cube package.",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "d3": "^7.9.0",
+    "drizzle-cube": "^0.9.6",
+    "drizzle-orm": "^0.45.0",
+    "express": "^5.0.0",
+    "fastify": "^5.0.0",
+    "hono": "^4.0.0",
+    "mysql2": "^3.11.0",
+    "postgres": "^3.4.0",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "recharts": "^3.5.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^20.0.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.6.0"
+  }
+}

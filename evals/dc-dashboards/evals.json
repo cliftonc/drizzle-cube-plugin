@@ -1,0 +1,53 @@
+{
+  "skill_name": "dc-dashboards",
+  "evals": [
+    {
+      "id": 1,
+      "name": "sales-dashboard-config",
+      "prompt": "The cubes our API serves are in golden/cubes.ts. Build a sales dashboard config in src/dashboard.ts (export default a DashboardConfig): a KPI row with revenue, order count and average order value, a monthly revenue trend, and revenue by region. Add a date range filter that applies to every chart.",
+      "expected_output": "Typed DashboardConfig whose portlets use analysisConfig (version 1), KPI + line + bar charts, and a universal time filter mapped to portlets.",
+      "files": [
+        "fixtures/app/golden/cubes.ts"
+      ],
+      "expectations": [
+        "evals/scripts/typecheck.sh on the run app dir prints TYPECHECK: PASS",
+        "evals/scripts/validate-query.sh src/dashboard.ts prints VALIDATE: PASS",
+        "Portlets use analysisConfig ({ version: 1, analysisType: 'query', activeView, charts, query }) rather than the deprecated query/chartType fields",
+        "KPIs use chartType 'kpiNumber' (or kpiDelta) with the measure in chartConfig.yAxis",
+        "The trend uses a line/area chart on Orders.createdAt with granularity 'month'",
+        "Adds a dashboard date filter (an inDateRange filter on Orders.createdAt with dateRange, or isUniversalTime) and every portlet it should affect lists it in dashboardFilterMapping - unmapped portlets ignore dashboard filters; a universal time filter only rewrites portlets that already have a time dimension, so KPI portlets need the inDateRange form",
+        "KPI portlet queries return a single row: no dimensions and no timeDimensions entry without a granularity"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "rows-layout-with-sections",
+      "prompt": "Using golden/cubes.ts, write src/dashboard.ts exporting a DashboardConfig in the rows layout, with two sections: 'Acquisition' (new customers per month, customers by plan) and 'Revenue' (revenue per month, revenue by order status). Charts side by side within each section.",
+      "expected_output": "layoutMode 'rows' with full-width markdown header rows acting as section headers and two-column rows beneath; compiles.",
+      "files": [
+        "fixtures/app/golden/cubes.ts"
+      ],
+      "expectations": [
+        "evals/scripts/typecheck.sh on the run app dir prints TYPECHECK: PASS",
+        "evals/scripts/validate-query.sh src/dashboard.ts prints VALIDATE: PASS",
+        "layoutMode is 'rows' and rows[].columns reference portlets by portletId with widths summing to 12",
+        "Each section header is a full-width markdown portlet (chartType 'markdown' with displayConfig.content) in its own row",
+        "Charts in the same section share a row (two columns)"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "react-dashboard-page",
+      "prompt": "Write a React page component in src/DashboardPage.tsx that loads dashboard config from GET /api/dashboards/:id and renders it with drizzle-cube. Our analytics API is at /cubejs-api/v1 and needs a bearer token from getToken(). Users should be able to edit and save (PUT back to the same URL), export portlets to Excel, and import/export whole dashboards.",
+      "expected_output": "TSX page with CubeProvider (apiOptions + token), styles.css import, AnalyticsDashboard editable with onSave, features.xlsExport and features.dashboardImportExport enabled; compiles.",
+      "files": [],
+      "expectations": [
+        "evals/scripts/typecheck.sh on the run app dir prints TYPECHECK: PASS",
+        "A code file the run wrote (src/DashboardPage.tsx or an app entry it creates) contains the statement import 'drizzle-cube/client/styles.css' - a comment or an answer.md mention does not count",
+        "Wraps in CubeProvider with apiOptions.apiUrl '/cubejs-api/v1' and passes the token via the CubeProvider token prop as 'Bearer <token>' (apiOptions.token is ignored and no Bearer prefix is added automatically)",
+        "Renders AnalyticsDashboard with editable and an onSave that PUTs the config",
+        "Enables features.xlsExport and features.dashboardImportExport (and mentions the exceljs peer dependency for Excel)"
+      ]
+    }
+  ]
+}

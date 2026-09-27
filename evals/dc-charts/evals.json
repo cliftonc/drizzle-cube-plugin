@@ -1,0 +1,57 @@
+{
+  "skill_name": "dc-charts",
+  "evals": [
+    {
+      "id": 1,
+      "name": "order-value-distribution",
+      "prompt": "Cubes are in golden/cubes.ts. I want a chart showing the distribution of order values per customer plan so I can spot outliers. Write the portlet's AnalysisConfig to chart.json.",
+      "expected_output": "A boxPlot or dotStrip chart with Customers.plan on xAxis and an order-value measure on yAxis; query valid.",
+      "files": [
+        "fixtures/app/golden/cubes.ts"
+      ],
+      "expectations": [
+        "evals/scripts/validate-query.sh chart.json prints VALIDATE: PASS",
+        "chartType is 'boxPlot' or 'dotStrip' (a distribution chart, not bar/line)",
+        "chartConfig.xAxis is ['Customers.plan'] and chartConfig.yAxis holds the order value measure(s)",
+        "The AnalysisConfig has version 1, analysisType 'query' and the chart under charts.query",
+        "The query bounds its row count: either aggregated statistic measures grouped by Customers.plan (boxPlot, one row per plan), or for row-level dotStrip a limit at or below the chart's per-band dot cap and/or a date filter - not an unbounded ungrouped query",
+        "Any claim in answer.md about what the query does (period covered, filters applied, grouping, row count) is true of the query actually written in chart.json"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "revenue-gauge-thresholds",
+      "prompt": "golden/cubes.ts has our cubes. Make a gauge portlet (AnalysisConfig in chart.json) showing this month's paid revenue against a 50k target - red below 60% of target, amber 60-85%, green above 85%.",
+      "expected_output": "gauge chart with Orders.paidRevenue in yAxis, maxValue 50000, thresholds as 0-1 fractions, dateRange this month.",
+      "files": [
+        "fixtures/app/golden/cubes.ts"
+      ],
+      "expectations": [
+        "evals/scripts/validate-query.sh chart.json prints VALIDATE: PASS",
+        "chartType is 'gauge' with Orders.paidRevenue in chartConfig.yAxis",
+        "displayConfig.maxValue is 50000",
+        "displayConfig.thresholds uses fractional lower bounds (0.6 and 0.85, plus a red band from 0) with colors - not percentages or absolute values",
+        "The query restricts to this month on Orders.createdAt with an inDateRange filter (dateRange 'this month', values []) so it returns a single row - not a granularity-less timeDimension",
+        "Any claim in answer.md about what the query does (period covered, filters applied, grouping, row count) is true of the query actually written in chart.json"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "orders-records-table",
+      "prompt": "Using golden/cubes.ts: I need a table of our most recent orders - order date, status shown as a coloured badge, total formatted as currency - and clicking a row should open /orders/<id>. Write the AnalysisConfig to chart.json.",
+      "expected_output": "recordsTable over Orders with columns, id kept in hiddenColumns or columns, columnFormats (badge + currency), rowLink urlTemplate with {Orders.id}, newest first.",
+      "files": [
+        "fixtures/app/golden/cubes.ts"
+      ],
+      "expectations": [
+        "evals/scripts/validate-query.sh chart.json prints VALIDATE: PASS",
+        "chartType is 'recordsTable' (row-level records, not the aggregated 'table')",
+        "chartConfig.columns lists Orders.createdAt, Orders.status and Orders.total; Orders.id is in columns or hiddenColumns",
+        "displayConfig.columnFormats gives Orders.status kind 'badge' and Orders.total a currency number format",
+        "displayConfig.rowLink.urlTemplate is '/orders/{Orders.id}'",
+        "The query orders by Orders.createdAt desc (and Orders.createdAt is selected in the query)",
+        "The query is ungrouped and has a limit (a 'most recent' page, not every order)"
+      ]
+    }
+  ]
+}

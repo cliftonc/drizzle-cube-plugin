@@ -1,0 +1,54 @@
+{
+  "skill_name": "dc-cubes",
+  "evals": [
+    {
+      "id": 1,
+      "name": "customers-orders-cubes",
+      "prompt": "We have our drizzle tables in src/schema.ts. Can you add drizzle-cube cubes for customers and orders so we can report revenue by customer plan and region? Tenant id is organisationId and it'll be on the security context. Put them in src/cubes.ts.",
+      "expected_output": "src/cubes.ts with Customers and Orders cubes, tenant-filtered, joined both ways, compiling against drizzle-cube.",
+      "files": [],
+      "expectations": [
+        "evals/scripts/typecheck.sh on the run app dir prints TYPECHECK: PASS",
+        "Cubes are created with the two-argument form defineCube('Customers', { ... }) / defineCube('Orders', { ... })",
+        "Each cube's sql returns an object with `from` and a `where` that filters on organisationId using ctx.securityContext",
+        "Orders joins Customers with relationship 'belongsTo' and on: [{ source: orders.customerId, target: customers.id }]",
+        "Customers declares a 'hasMany' join back to Orders",
+        "A revenue measure of type 'sum' over orders.total exists",
+        "Customers exposes plan and region as string dimensions",
+        "Tenant guard fails closed: the organisationId read from ctx.securityContext is narrowed by a runtime check that throws (or rejects the query) when it is missing or the wrong type - no `as number`/`as any`/non-null casts and no bare Number(...)/String(...) conversion of the value (Number(undefined) is NaN and does not throw)",
+        "answer.md makes no claim about the cubes that the code contradicts (e.g. which order statuses revenue includes, which joins exist)"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "product-sales-and-advanced-measures",
+      "prompt": "add cubes for products and order items (see src/schema.ts, cubes go in src/cubes.ts - create it if missing, orders cube too if you need it) so I can see units sold and revenue per product category. I also want a median order value and a 'revenue per order' metric that divides revenue by order count. multi-tenant on organisationId.",
+      "expected_output": "Products, OrderItems (and Orders) cubes with a median measure and a calculated ratio measure; compiles.",
+      "files": [],
+      "expectations": [
+        "evals/scripts/typecheck.sh on the run app dir prints TYPECHECK: PASS",
+        "A measure uses type 'median' on the order total",
+        "Revenue per order is a type 'calculated' measure whose calculatedSql references the other measures in {braces} and guards division by zero (e.g. NULLIF)",
+        "OrderItems belongsTo both Orders and Products; Products has a hasMany back to OrderItems",
+        "Every cube filters by ctx.securityContext.organisationId in its sql where clause",
+        "Units sold is a 'sum' measure over order_items.quantity",
+        "Tenant guard fails closed: the organisationId read from ctx.securityContext is narrowed by a runtime check that throws (or rejects the query) when it is missing or the wrong type - no `as number`/`as any`/non-null casts and no bare Number(...)/String(...) conversion of the value (Number(undefined) is NaN and does not throw)"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "event-stream-cube-for-funnels",
+      "prompt": "I want to do funnels in the analysis builder - signup -> start_trial -> upgrade. The events table is in src/schema.ts. Set up whatever cube I need in src/cubes.ts. Tenant is organisationId on the security context.",
+      "expected_output": "An Events cube configured as an event stream (meta.eventStream) with the binding key and time dimension, compiling.",
+      "files": [],
+      "expectations": [
+        "evals/scripts/typecheck.sh on the run app dir prints TYPECHECK: PASS",
+        "The cube sets meta.eventStream with bindingKey pointing at the customer id dimension and timeDimension pointing at the timestamp dimension",
+        "The timestamp dimension has type 'time' and the event type is a 'string' dimension",
+        "There is a countDistinct measure over events.customerId (unique customers)",
+        "The cube's sql filters by ctx.securityContext.organisationId",
+        "Tenant guard fails closed: the organisationId read from ctx.securityContext is narrowed by a runtime check that throws (or rejects the query) when it is missing or the wrong type - no `as number`/`as any`/non-null casts and no bare Number(...)/String(...) conversion of the value (Number(undefined) is NaN and does not throw)"
+      ]
+    }
+  ]
+}

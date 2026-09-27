@@ -1,0 +1,56 @@
+{
+  "skill_name": "dc-queries",
+  "evals": [
+    {
+      "id": 1,
+      "name": "eu-monthly-revenue-with-comparison",
+      "prompt": "Our drizzle-cube server exposes the cubes in golden/cubes.ts. Write the query (JSON) for monthly revenue over the last 6 months for EU customers only, compared against the previous 6 months. Save it to query.json.",
+      "expected_output": "A CubeQuery with Orders.revenue, a month-granularity timeDimension on Orders.createdAt with compareDateRange, and a Customers.region equals EU filter.",
+      "files": [
+        "fixtures/app/golden/cubes.ts"
+      ],
+      "expectations": [
+        "evals/scripts/validate-query.sh query.json prints VALIDATE: PASS",
+        "measures contains Orders.revenue",
+        "timeDimensions has Orders.createdAt with granularity 'month'",
+        "Uses compareDateRange with two ranges (current and previous period) rather than two separate queries",
+        "filters contains { member: 'Customers.region', operator: 'equals', values: ['EU'] }",
+        "Any claim in answer.md about what the query does (period covered, filters applied, grouping, row count) is true of the query actually written in query.json",
+        "The two compareDateRange periods are the same length and back to back: the previous period ends right before the current one starts, with no overlap and no gap (e.g. not 'last 12 months' as the previous period)"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "top-categories-this-quarter",
+      "prompt": "using the cubes in golden/cubes.ts: which 5 product categories sold the most units this quarter? just give me the drizzle-cube query in query.json",
+      "expected_output": "OrderItems.unitsSold by Products.category, date-filtered to this quarter via Orders.createdAt, ordered desc, limit 5.",
+      "files": [
+        "fixtures/app/golden/cubes.ts"
+      ],
+      "expectations": [
+        "evals/scripts/validate-query.sh query.json prints VALIDATE: PASS",
+        "measures contains OrderItems.unitsSold and dimensions contains Products.category",
+        "Restricts to this quarter with a filters entry on Orders.createdAt using operator 'inDateRange' with dateRange 'this quarter' (values []) or two absolute dates - not a granularity-less timeDimension (groups by raw timestamp) and not values: ['this quarter'] (silently dropped)",
+        "order is { 'OrderItems.unitsSold': 'desc' } and limit is 5",
+        "Any claim in answer.md about what the query does (period covered, filters applied, grouping, row count) is true of the query actually written in query.json"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "signup-to-upgrade-funnel",
+      "prompt": "cubes are in golden/cubes.ts. What % of customers who sign up go on to upgrade within 14 days? Event types are 'signup' and 'upgrade'. Write the drizzle-cube query to query.json.",
+      "expected_output": "A funnel query on Events with bindingKey Events.customerId, timeDimension Events.timestamp, two steps and timeToConvert P14D.",
+      "files": [
+        "fixtures/app/golden/cubes.ts"
+      ],
+      "expectations": [
+        "evals/scripts/validate-query.sh query.json prints VALIDATE: PASS",
+        "Uses a funnel query ({ funnel: { ... } }) rather than two count queries",
+        "bindingKey is Events.customerId and timeDimension is Events.timestamp",
+        "Two steps filtered on Events.eventType equals 'signup' then 'upgrade'",
+        "The upgrade step has timeToConvert 'P14D'",
+        "Any claim in answer.md about what the query does (period covered, filters applied, grouping, row count) is true of the query actually written in query.json"
+      ]
+    }
+  ]
+}

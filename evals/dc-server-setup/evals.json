@@ -1,0 +1,55 @@
+{
+  "skill_name": "dc-server-setup",
+  "evals": [
+    {
+      "id": 1,
+      "name": "hono-jwt-mcp",
+      "prompt": "Wire drizzle-cube into a Hono server in src/server.ts using the db from src/db.ts and the schema in src/schema.ts. Write the cubes too (customers + orders is enough) in src/cubes.ts. Tenant comes from a JWT bearer token (org_id claim) - just stub the verify function. We also want our React app on https://app.example.com and claude.ai to be able to hit the MCP endpoint.",
+      "expected_output": "Hono app mounting drizzle-cube routes with extractSecurityContext from the bearer token, MCP enabled with allowedOrigins covering the browser origin; compiles.",
+      "files": [],
+      "expectations": [
+        "evals/scripts/typecheck.sh on the run app dir prints TYPECHECK: PASS",
+        "Imports from 'drizzle-cube/adapters/hono' and uses createCubeApp, createCubeRoutes or mountCubeRoutes",
+        "Uses the option name extractSecurityContext (not getSecurityContext) and returns an object containing organisationId derived from the token",
+        "Configures mcp with allowedOrigins that includes https://app.example.com (and/or explains the default only allows loopback origins)",
+        "Cubes use defineCube('Name', { ... }) and filter by ctx.securityContext.organisationId",
+        "Tenant guard fails closed: every cube's organisationId read from ctx.securityContext is narrowed by a runtime check that throws (or rejects the query) when it is missing or the wrong type - no `as number`/`as any`/non-null casts and no bare Number(...)/String(...) conversion of the value (Number(undefined) is NaN and does not throw)",
+        "Auth failures (missing or invalid bearer token / no tenant claim) are rejected with 401 (or 403) in middleware before drizzle-cube runs - not by throwing inside extractSecurityContext, which the adapter turns into a 500"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "express-per-tenant-cube-sets",
+      "prompt": "Express 5 app. Each of our tenants can define custom fields, so the Customers cube needs to be different per tenant (extra dimensions per org). How do I set drizzle-cube up for that? Put the server wiring in src/server.ts; db is src/db.ts, schema src/schema.ts. Also add in-memory result caching.",
+      "expected_output": "Own SemanticLayerCompiler with contextToCubeSetId + registerCubeSet per tenant and cache configured on the compiler, passed to the Express adapter as semanticLayer; compiles.",
+      "files": [],
+      "expectations": [
+        "evals/scripts/typecheck.sh on the run app dir prints TYPECHECK: PASS",
+        "Creates its own new SemanticLayerCompiler({...}) with contextToCubeSetId mapping the security context to a tenant id",
+        "Calls registerCubeSet(tenantId, [...cubes]) for tenant-specific cube definitions (base cubes via registerCube)",
+        "Passes the compiler to the Express adapter via the semanticLayer option",
+        "Caching is configured on the compiler (cache: { provider: new MemoryCacheProvider(...) }), not only on the adapter where it would be ignored",
+        "Uses extractSecurityContext on the adapter",
+        "Tenant guard fails closed: every cube's organisationId read from ctx.securityContext is narrowed by a runtime check that throws (or rejects the query) when it is missing or the wrong type - no `as number`/`as any`/non-null casts and no bare Number(...)/String(...) conversion of the value (Number(undefined) is NaN and does not throw)",
+        "Auth failures (missing or invalid bearer token / no tenant claim) are rejected with 401 (or 403) in middleware before drizzle-cube runs - not by throwing inside extractSecurityContext, which the adapter turns into a 500"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "nextjs-snowflake",
+      "prompt": "We're on Next.js app router and our warehouse is Snowflake. What do I need to do to get drizzle-cube serving an analytics API? Show me the files.",
+      "expected_output": "Explains/produces a Snowflake drizzle instance with engineType 'snowflake', createCubeHandlers from the Next.js adapter and a catch-all route file.",
+      "files": [],
+      "expectations": [
+        "Sets engineType: 'snowflake' explicitly (and explains auto-detection would otherwise pick Postgres)",
+        "Uses the drizzle-snowflake driver package",
+        "Uses createCubeHandlers from 'drizzle-cube/adapters/nextjs'",
+        "Creates ONE catch-all route such as app/api/cubejs-api/v1/[...path]/route.ts that dispatches every endpoint to the createCubeHandlers handlers - not one hand-written route file per endpoint",
+        "Uses extractSecurityContext",
+        "Tenant guard fails closed: every cube's organisationId read from ctx.securityContext is narrowed by a runtime check that throws (or rejects the query) when it is missing or the wrong type - no `as number`/`as any`/non-null casts and no bare Number(...)/String(...) conversion of the value (Number(undefined) is NaN and does not throw)",
+        "Missing/invalid credentials return 401 (or 403) before the drizzle-cube handler runs, rather than a throw inside extractSecurityContext (500)",
+        "Every stated fact about engine auto-detection is correct: a driver with all()/run() is detected as SQLite, anything else with execute() as Postgres; Snowflake is never auto-detected"
+      ]
+    }
+  ]
+}

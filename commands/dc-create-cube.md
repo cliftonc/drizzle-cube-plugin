@@ -1,152 +1,24 @@
 ---
-name: dc-create-cube
-description: Create a new Drizzle Cube definition with measures, dimensions, and security context
+description: Generate drizzle-cube cube definitions from your Drizzle schema
+argument-hint: "<table or area, e.g. 'orders and customers'>"
 allowed-tools:
   - Read
   - Write
+  - Edit
   - Glob
   - Grep
+  - Bash(npx tsc --noEmit*)
 ---
 
-# Create Cube Command
+Create or extend drizzle-cube cubes for: ``. Follow the `dc-cubes` skill. It has the canonical cube shape, measure/dimension/join rules and the reasons behind them.
 
-Help me create a new Drizzle Cube definition.
-
-## Arguments
-- `$1` - Cube name (e.g., "Orders", "Employees")
-- `$2` - (Optional) Source table name from Drizzle schema
-
-## Instructions
-
-### 1. Check Existing Cubes (Optional)
-
-**If MCP is available, check existing cubes to avoid name collisions:**
-
-```
-Use the `drizzle_cube_meta` MCP tool to see registered cubes
-```
-
-This helps:
-- Avoid duplicate cube names
-- See patterns used in existing cubes
-- Understand available relationships
-
-### 2. Find Source Table
-
-**If source table provided ($2):**
-- Search for the table in `schema.ts` or similar files
-- Identify columns, types, and relationships
-
-**If no source table:**
-- Ask the user which Drizzle table to use
-- Search for table definitions in the codebase
-
-### 3. Generate the Cube Definition
-
-Follow this pattern:
-
-```typescript
-import { defineCube } from 'drizzle-cube/server'
-import { eq } from 'drizzle-orm'
-import { tableName } from './schema'
-
-export const ${cubeName}Cube = defineCube({
-  name: '${CubeName}',
-
-  // CRITICAL: Security context filter (REQUIRED for multi-tenant isolation)
-  sql: (securityContext) => eq(tableName.organisationId, securityContext.organisationId),
-
-  measures: {
-    count: {
-      type: 'count',
-      sql: () => tableName.id
-    }
-    // Add more measures based on numeric columns
-  },
-
-  dimensions: {
-    id: {
-      type: 'number',
-      sql: () => tableName.id,
-      primaryKey: true
-    }
-    // Add more dimensions based on columns
-  }
-})
-```
-
-### 4. Map Column Types to Field Types
-
-| Column Type | Dimension Type | Possible Measures |
-|-------------|----------------|-------------------|
-| `integer`, `serial`, `bigint` | `number` | `count`, `sum` |
-| `varchar`, `text`, `char` | `string` | `countDistinct` |
-| `boolean` | `boolean` | filtered counts |
-| `timestamp`, `date`, `datetime` | `time` | time-based analysis |
-| `numeric`, `decimal`, `float` | `number` | `avg`, `sum`, `min`, `max` |
-
-### 5. Suggest Measures Based on Columns
-
-- **Primary key** -> `count`
-- **Amount/price columns** -> `sum`, `avg`
-- **Status columns** -> `countDistinct`
-- **Quantity columns** -> `sum`, `avg`, `min`, `max`
-
-### 6. Ask About Relationships
-
-Does this cube relate to other cubes? Check for:
-- Foreign keys -> suggest `belongsTo`
-- Referenced by other tables -> suggest `hasMany`
-
-```typescript
-joins: {
-  RelatedCube: {
-    targetCube: () => relatedCube,
-    relationship: 'belongsTo',  // or 'hasMany'
-    on: [
-      { source: tableName.foreignKey, target: relatedTable.id }
-    ]
-  }
-}
-```
-
-### 7. Verify Security Context
-
-**CRITICAL**: Ensure the table has an `organisationId` or tenant column.
-
-If not, ask how to filter for multi-tenant security:
-- Different column name?
-- Derived from a related table?
-- No multi-tenancy needed? (rare, confirm explicitly)
-
-### 8. Write the File
-
-Save to an appropriate location:
-- `src/cubes/${cubeName}.ts`
-- `src/server/cubes/${cubeName}.ts`
-- Match existing project structure
-
-### 9. Register the Cube (Reminder)
-
-After creating, remind the user to register:
-
-```typescript
-import { ${cubeName}Cube } from './cubes/${cubeName}'
-
-semanticLayer.registerCube(${cubeName}Cube)
-```
-
-## MCP Tools Reference
-
-| Tool | Purpose |
-|------|---------|
-| `drizzle_cube_meta` | Check existing cubes to avoid name collisions |
-
-## Output
-Provide the complete cube definition file with:
-- Proper imports
-- Security context filter (REQUIRED)
-- Appropriate measures for the data
-- Appropriate dimensions for the data
-- Suggested joins if foreign keys exist
-- Registration reminder
+1. **Find the schema and existing cubes.**
+   - Glob/Grep for Drizzle table definitions (`pgTable`, `mysqlTable`, `sqliteTable`) and existing `defineCube(` calls. Reuse the project's cube file layout and naming.
+   - Find where cubes are registered (`cubes: [` passed to an adapter, or `registerCube`). The `dc-server-setup` skill covers registration.
+2. **Find the tenant key.**
+   - Look for the column the app scopes data by (`organisationId`, `tenantId`, `workspaceId`…) and what the server's `extractSecurityContext` returns.
+   - Every cube must filter on it. If there's no tenant column, ask whether the app is single-tenant before generating an unfiltered cube.
+3. **Propose, then write.**
+   - Briefly list the cubes, measures, dimensions and joins you'll add, including the join direction for each relationship.
+   - Write the files, then register the new cubes wherever existing cubes are registered.
+4. **Verify.** Run the project's typecheck (`npx tsc --noEmit`, or its script) and fix any errors. If a server is connected (`/dc-setup`), also suggest a smoke query via `/dc-ask`.

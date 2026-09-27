@@ -1,0 +1,171 @@
+{
+  "skill_name": "dc-queries",
+  "description": "Live evals: answer data questions against a running drizzle-cube server (default: the public demo https://try.drizzle-cube.dev, override with DC_SERVER/DC_TOKEN). The run agent calls the server with evals/scripts/live.sh, which stands in for the plugin's drizzle_cube_* MCP tools, so this also exercises the /dc-ask workflow. Numbers aren't hard-coded, because demo data moves with time. The grader re-runs each case's reference_query with `evals/scripts/live.sh load '{\"query\": <reference_query>}'` and compares it with the agent's answer.",
+  "evals": [
+    {
+      "id": 1,
+      "name": "active-employees-by-department",
+      "prompt": "Which department has the most active employees, and how many does each department have?",
+      "reference_query": {
+        "measures": [
+          "Employees.activeCount"
+        ],
+        "dimensions": [
+          "Departments.name"
+        ],
+        "order": {
+          "Employees.activeCount": "desc"
+        }
+      },
+      "expectations": [
+        "Called discover (or meta) before building the query rather than guessing member names",
+        "Answer names the same top department and the same per-department counts as the reference_query result",
+        "Uses Employees.activeCount (active employees), not Employees.count",
+        "The answer's stated period, filters and numbers match the final query in the appendix and its result; no number from a discarded intermediate query is presented as the answer"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "merged-prs-last-90-days-total",
+      "prompt": "How many PRs were merged in the last 90 days? Just the total.",
+      "reference_query": {
+        "measures": [
+          "PREvents.count"
+        ],
+        "filters": [
+          {
+            "member": "PREvents.eventType",
+            "operator": "equals",
+            "values": [
+              "merged"
+            ]
+          },
+          {
+            "member": "PREvents.timestamp",
+            "operator": "inDateRange",
+            "values": [],
+            "dateRange": "last 90 days"
+          }
+        ]
+      },
+      "expectations": [
+        "The reported total equals the reference_query result (a much larger number means the date filter was silently dropped, e.g. values: ['last 90 days'])",
+        "Restricts the date with an inDateRange filter using dateRange (or two absolute dates) and returns a single total row - not a granularity-less timeDimension",
+        "Filters PREvents.eventType equals 'merged'",
+        "States the period covered",
+        "The answer's stated period, filters and numbers match the final query in the appendix and its result; no number from a discarded intermediate query is presented as the answer"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "monthly-lines-of-code-trend",
+      "prompt": "show me total lines of code written per month for the last 6 months - is it going up or down?",
+      "reference_query": {
+        "measures": [
+          "Productivity.totalLinesOfCode"
+        ],
+        "timeDimensions": [
+          {
+            "dimension": "Productivity.date",
+            "granularity": "month",
+            "dateRange": "last 6 months"
+          }
+        ]
+      },
+      "expectations": [
+        "Uses a timeDimension on Productivity.date with granularity 'month' and a last-6-months dateRange",
+        "Monthly values match the reference_query result",
+        "Gives a trend verdict consistent with the numbers, and notes that the current month is partial if it's included",
+        "The answer's stated period, filters and numbers match the final query in the appendix and its result; no number from a discarded intermediate query is presented as the answer"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "pr-created-to-merged-funnel",
+      "prompt": "What percentage of PRs that get created end up merged within 7 days?",
+      "reference_query": {
+        "funnel": {
+          "bindingKey": "PREvents.prNumber",
+          "timeDimension": "PREvents.timestamp",
+          "steps": [
+            {
+              "name": "Created",
+              "filter": {
+                "member": "PREvents.eventType",
+                "operator": "equals",
+                "values": [
+                  "created"
+                ]
+              }
+            },
+            {
+              "name": "Merged",
+              "filter": {
+                "member": "PREvents.eventType",
+                "operator": "equals",
+                "values": [
+                  "merged"
+                ]
+              },
+              "timeToConvert": "P7D"
+            }
+          ]
+        }
+      },
+      "expectations": [
+        "Uses a funnel query on PREvents with bindingKey PREvents.prNumber and timeDimension PREvents.timestamp",
+        "The merged step has timeToConvert 'P7D'",
+        "Reported conversion percentage matches the reference_query result's conversionRate to within 0.5 percentage points",
+        "The answer's stated period, filters and numbers match the final query in the appendix and its result; no number from a discarded intermediate query is presented as the answer"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "employees-without-email",
+      "prompt": "how many employees don't have an email address on file?",
+      "reference_query": {
+        "measures": [
+          "Employees.count"
+        ],
+        "filters": [
+          {
+            "member": "Employees.email",
+            "operator": "notSet",
+            "values": [
+              "x"
+            ]
+          }
+        ]
+      },
+      "expectations": [
+        "The reported count equals the reference_query result (reporting the total headcount means the notSet filter was silently dropped because values was empty)",
+        "Uses operator notSet on Employees.email",
+        "Confirmed the filter appears in the generated SQL (validate/dry-run) or otherwise sanity-checked the number against total headcount",
+        "The answer's stated period, filters and numbers match the final query in the appendix and its result; no number from a discarded intermediate query is presented as the answer"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "top-countries-by-average-salary",
+      "prompt": "Top 3 countries by average salary?",
+      "reference_query": {
+        "measures": [
+          "Employees.avgSalary"
+        ],
+        "dimensions": [
+          "Employees.country"
+        ],
+        "order": {
+          "Employees.avgSalary": "desc"
+        },
+        "limit": 3
+      },
+      "expectations": [
+        "Uses order { 'Employees.avgSalary': 'desc' } with limit 3 (object form, not the Cube.js array form)",
+        "The three countries and values match the reference_query result, in order",
+        "Salaries are rounded (no long decimals) and no currency is asserted unless the server metadata states one",
+        "The answer's stated period, filters and numbers match the final query in the appendix and its result; no number from a discarded intermediate query is presented as the answer"
+      ]
+    }
+  ]
+}

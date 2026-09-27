@@ -1,129 +1,38 @@
-# Drizzle Cube Plugin
+# Drizzle Cube Plugin: notes for working on this repo
 
-## Overview
+This Claude Code plugin helps people **use** [drizzle-cube](https://github.com/cliftonc/drizzle-cube) in their apps. It isn't for working on drizzle-cube itself. User-facing docs are in `README.md`.
 
-This is a Claude Code plugin that integrates with [Drizzle Cube](https://github.com/cliftonc/drizzle-cube), a semantic layer for analytics built on Drizzle ORM.
-
-## Architecture
-
-The plugin registers a single **drizzle-cube** MCP server (stdio) that provides 8 tools:
-
-**REST API tools** (proxy to `/cubejs-api/v1/*` endpoints):
-- `drizzle_cube_meta` - Fetch cube metadata
-- `drizzle_cube_dry_run` - Preview SQL without executing
-- `drizzle_cube_explain` - Get execution plan
-- `drizzle_cube_load` - Execute query
-- `drizzle_cube_batch` - Execute multiple queries
-- `drizzle_cube_config` - Check configuration status
-
-**AI-powered tools** (MCP with REST fallback):
-- `drizzle_cube_discover` - Find relevant cubes by topic/intent
-- `drizzle_cube_validate` - Validate query with auto-corrections
-
-These tools prefer MCP but fall back to REST endpoints when MCP is unavailable (controlled by `mode` config).
-
-All tools use the server URL configured in `.drizzle-cube.json`.
-
-## Directory Structure
+## Layout
 
 ```
-drizzle-cube-plugin/
-├── src/
-│   └── index.ts          # MCP server implementation (REST API tools only)
-├── dist/
-│   └── index.js          # Compiled MCP server
-├── commands/             # Slash commands (/dc-*)
-│   ├── dc-setup.md       # Configure server URL and verify connectivity
-│   ├── dc-ask.md         # Natural language queries (AI-powered)
-│   ├── dc-query.md       # Direct schema-aware queries
-│   ├── dc-debug.md       # SQL preview and execution plans
-│   ├── dc-create-cube.md # Create cube definitions
-│   ├── dc-create-dashboard.md
-│   └── dc-add-chart.md
-├── skills/               # Reference documentation skills
-│   ├── dc-cube-definition/SKILL.md
-│   ├── dc-query-building/SKILL.md
-│   ├── dc-chart-config/SKILL.md
-│   ├── dc-dashboard-config/SKILL.md
-│   └── dc-analysis-config/SKILL.md
-├── .claude-plugin/
-│   └── plugin.json       # Plugin marketplace metadata
-├── .mcp.json             # MCP server registration (both servers)
-├── package.json
-└── README.md
+.claude-plugin/       plugin.json (version) + marketplace.json
+.mcp.json             registers the stdio MCP server (dist/index.js)
+src/index.ts          MCP server: 8 drizzle_cube_* tools proxying a drizzle-cube server
+dist/index.js         built server (committed; rebuild with npm run build)
+skills/               dc-cubes, dc-server-setup, dc-queries, dc-dashboards, dc-charts
+commands/             /dc-setup, /dc-ask, /dc-debug, /dc-create-cube, /dc-create-dashboard, /dc-add-chart
+evals/                re-runnable skill evals (see evals/README.md)
 ```
 
-## Key Files
+## Rules for skills
 
-### `.mcp.json`
-Registers the single **drizzle-cube** MCP server (stdio).
+- **Stay on the user side.** Skills cover using the published `drizzle-cube` package: server APIs, adapters, query JSON, client components. They don't cover drizzle-cube internals.
+- **Check facts against the library source, not its docs.** The source of truth is `drizzle-cube/src` at the version pinned in `evals/fixtures/app/package.json`. The docs site has lagged the code before.
+- **Keep SKILL.md short and link down.** Aim for about 200 lines, with detail in `references/`. Each fact lives in one file; other skills link to it by skill name.
+- **Every complete code block must compile.** Check it with `evals/scripts/typecheck.sh`, and check query JSON with `evals/scripts/validate-query.sh`.
+- **Re-run the evals** after editing a skill or bumping drizzle-cube. Don't read `evals/*/evals.json` while writing skill content, so the skills aren't fitted to the test cases.
 
-### `src/index.ts`
-The plugin's MCP server providing all 8 tools:
+## MCP server notes
 
-**REST API tools:**
-- `drizzle_cube_meta` - Fetch cube metadata
-- `drizzle_cube_dry_run` - Preview SQL without executing
-- `drizzle_cube_explain` - Get execution plan
-- `drizzle_cube_load` - Execute query
-- `drizzle_cube_batch` - Execute multiple queries
-- `drizzle_cube_config` - Check configuration status
+- **Config:** read from `.drizzle-cube.json`, then `~/.drizzle-cube/config.json`, then the env vars `DRIZZLE_CUBE_SERVER_URL`/`DRIZZLE_CUBE_API_TOKEN`. The default is `http://localhost:3001`.
+- **`mode`** (`auto`, `mcp` or `rest`) controls whether `load`, `discover` and `validate` go through the server's `/mcp` endpoint or REST. In `auto`, a failed MCP call switches the rest of the session to REST.
+- **Known gaps:**
+  - The `discover` REST fallback only exists on the Next.js adapter.
+  - `topic` and `intent` are both required, though the server treats them as optional.
+  - There's no proxy for the server's `chart` tool.
+  - The server's MCP `instructions` aren't forwarded.
+- **Tool names from Claude Code's side** are `mcp__plugin_drizzle-cube_drizzle-cube__drizzle_cube_*`. Commands list these in `allowed-tools`.
 
-**AI-powered tools** (MCP with REST fallback):
-- `drizzle_cube_discover` - Find relevant cubes by topic/intent
-- `drizzle_cube_validate` - Validate query with auto-corrections
+## Release
 
-### Configuration
-The plugin reads config from (in priority order):
-1. `.drizzle-cube.json` in project directory
-2. `~/.drizzle-cube/config.json` (global)
-3. Environment variables (`DRIZZLE_CUBE_SERVER_URL`, `DRIZZLE_CUBE_API_TOKEN`)
-
-Config format:
-```json
-{
-  "serverUrl": "https://try.drizzle-cube.dev",
-  "apiToken": "optional-token",
-  "mode": "auto"
-}
-```
-
-### Connection Mode (`mode`)
-
-The `mode` field controls how AI-powered tools (`load`, `discover`, `validate`) connect to the server:
-
-- `"auto"` (default) - Try MCP first; on failure, cache the result and silently fall back to REST for the session
-- `"mcp"` - Always use MCP, fail if unavailable
-- `"rest"` - Always use REST, never attempt MCP connection
-
-The plugin tracks `mcpStatus` (`unknown`, `available`, `unavailable`) at the session level. In `"auto"` mode, once MCP fails, all subsequent calls go directly to REST without retrying MCP.
-
-## Workflows
-
-### Natural Language Queries (`/dc-ask`)
-1. Use `drizzle_cube_discover` to find relevant cubes by topic/intent
-2. Build query from discover results
-3. Use `drizzle_cube_validate` to check query and get auto-corrections
-4. Use `drizzle_cube_load` to execute
-
-### Direct Queries (`/dc-query`)
-1. Use `drizzle_cube_meta` to see available cubes
-2. Build query manually
-3. Use `drizzle_cube_dry_run` to validate and preview SQL
-4. Use `drizzle_cube_load` to execute
-
-### Debugging (`/dc-debug`)
-1. Use `drizzle_cube_dry_run` to preview SQL
-2. Use `drizzle_cube_explain` for execution plan
-
-## Development
-
-```bash
-npm install
-npm run build    # Compile TypeScript with esbuild
-npm start        # Run the MCP server
-```
-
-## Version
-
-Current version: 2.1.0 (in both `package.json` and `.claude-plugin/plugin.json`)
+Bump `version` in both `package.json` and `.claude-plugin/plugin.json`, run `npm run build`, commit and tag.

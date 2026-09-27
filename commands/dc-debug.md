@@ -1,167 +1,32 @@
 ---
-name: dc-debug
-description: Debug a Drizzle Cube query using dry-run and explain endpoints
+description: Debug a failing or slow drizzle-cube query - validation, generated SQL, execution plan
+argument-hint: "<query JSON or file path>"
 allowed-tools:
   - Read
   - Glob
   - Grep
-  - Bash
+  - mcp__plugin_drizzle-cube_drizzle-cube__drizzle_cube_config
+  - mcp__plugin_drizzle-cube_drizzle-cube__drizzle_cube_meta
+  - mcp__plugin_drizzle-cube_drizzle-cube__drizzle_cube_validate
+  - mcp__plugin_drizzle-cube_drizzle-cube__drizzle_cube_dry_run
+  - mcp__plugin_drizzle-cube_drizzle-cube__drizzle_cube_explain
 ---
 
-# Debug Command
+Debug the drizzle-cube query in ``: inline JSON, a file path, or a code snippet. If it's empty, ask for the query.
 
-Help me debug a Drizzle Cube query.
+1. **Extract the query.** Pull the query object out of code if needed: `useCubeQuery(...)` args, an `analysisConfig.query`, a portlet, or a REST body `{ query }`.
+2. **Validate.** Call `drizzle_cube_validate`, then `drizzle_cube_dry_run` for the generated SQL, `cubesUsed` and join analysis. Most failures are one of:
 
-## Arguments
-- `$ARGUMENTS` - Query to debug (JSON string or file path)
+   | Symptom | Likely cause → fix |
+   |---|---|
+   | member not found | Typo or wrong cube. Call `drizzle_cube_meta` and use the exact `Cube.member` name (case-sensitive). The member may also be hidden for this tenant (per-tenant cube sets) or `shown: false`. |
+   | a measure used as a dimension, or the reverse | Move it to the right array. Meta lists measures and dimensions separately. |
+   | "no join path" / wrong cross-cube numbers | The cubes aren't joined, or the join direction is wrong. Fix the cube `joins` (see the `dc-cubes` skill). Inflated sums mean a hasMany fan-out, so check the relationship types. |
+   | date filter ignored (all-time numbers) or thousands of rows for a total | Use the portable forms: an `inDateRange` filter with `values: [], dateRange: "…"` (or two absolute dates) for totals; a `timeDimensions` entry with `granularity` for trends. 0.9.6 servers silently drop a relative string in `values` and group a granularity-less time dimension by raw timestamp. See `dc-queries`. |
+   | a filter has no effect but the query is valid | Confirm against the WHERE clause in the dry-run SQL. On 0.9.6 servers `notStartsWith`/`notEndsWith`, unknown operators and `set`/`notSet` with empty `values` are dropped; array operators do nothing off Postgres. See `dc-queries` `references/filters.md`. |
+   | funnel/flow/retention rejected | Needs an event-stream cube, and flow/retention aren't supported on every engine. See `dc-queries` `references/analysis-modes.md`. |
+   | ungrouped rejected | Ungrouped queries only allow sum/avg/min/max/number measures and at least one dimension. |
+   | empty result | The tenant filter: the token's security context may point at a tenant with no rows. Also check the `dateRange` against the data. |
 
-## Instructions
-
-### 1. Parse the Query
-
-- If JSON provided, parse it as CubeQuery
-- If file path provided, read the file
-- If nothing provided, ask for the query
-
-### 2. Validate Query Structure
-
-Basic validation before API call:
-- Check required fields (at least measures OR dimensions)
-- Verify field naming format (Cube.field)
-- Check filter operator validity
-
-### 3. Run Dry-Run Validation
-
-**ALWAYS use MCP tool:**
-
-```
-Use the `drizzle_cube_dry_run` MCP tool with the query object
-```
-
-This returns:
-- `valid: true/false` - Is the query valid?
-- `sql` - The generated SQL (formatted)
-- `cubesUsed` - Which cubes are involved
-- `joinType` - How cubes are joined (single_cube, multi_cube_join, etc.)
-- `complexity` - Query complexity rating (low/medium/high)
-- `analysis` - Detailed breakdown of query planning
-
-**FALLBACK** (only if MCP unavailable):
-```bash
-curl -X POST http://localhost:4000/cubejs-api/v1/dry-run \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $DRIZZLE_CUBE_API_TOKEN" \
-  -d '{"measures": ["Sales.totalRevenue"], "dimensions": ["Products.category"]}'
-```
-
-### 4. Analyze Dry-Run Response
-
-If `valid: false`, check:
-- Error messages in response
-- Field names for typos
-- Filter syntax correctness
-- Cube existence
-
-If `valid: true`, review:
-- Generated SQL for correctness
-- Join strategy (is it optimal?)
-- Complexity rating
-
-### 5. Run Query Explain (for performance analysis)
-
-**ALWAYS use MCP tool:**
-
-```
-Use the `drizzle_cube_explain` MCP tool with the query object
-```
-
-This returns execution plan details:
-- Query execution strategy
-- Estimated costs
-- Index usage
-- Performance recommendations
-
-**FALLBACK** (only if MCP unavailable):
-```bash
-curl -X POST http://localhost:4000/cubejs-api/v1/explain \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $DRIZZLE_CUBE_API_TOKEN" \
-  -d '{"measures": ["Sales.totalRevenue"], "dimensions": ["Products.category"]}'
-```
-
-### 6. Check Common Issues
-
-**Field not found:**
-- Use `drizzle_cube_meta` to verify cube is registered
-- Check field name spelling (case-sensitive)
-- Ensure measure vs dimension is correct
-
-**Security context issues:**
-- Verify the cube has `sql` function with security context
-- Check if organisationId is being passed in API request
-
-**Join issues:**
-- Verify relationships exist between cubes (check meta)
-- Check join direction (belongsTo vs hasMany)
-- For star schema, ensure dimension has hasMany back to facts
-
-**Performance issues:**
-- Large result sets - add LIMIT
-- Missing indexes - check EXPLAIN output
-- Complex filters - simplify or add indexes
-
-### 7. Provide Debug Report
-
-Format the output as:
-
-```
-=== Query Debug Report ===
-
-Query:
-{
-  measures: ["Sales.totalRevenue"],
-  dimensions: ["Products.category"]
-}
-
-Validation: VALID / INVALID
-Error: (if invalid)
-
-Generated SQL:
-SELECT
-  "products"."category" AS "Products.category",
-  SUM("sales"."revenue") AS "Sales.totalRevenue"
-FROM "sales"
-INNER JOIN "products" ON ...
-WHERE "sales"."organisation_id" = $1
-GROUP BY 1
-
-Cubes Used: Sales, Products
-Join Type: multi_cube_join
-Complexity: medium
-
-Execution Plan:
-- GroupAggregate (cost=...)
-  - Sort (cost=...)
-    - Nested Loop (cost=...)
-
-Recommendations:
-- Consider adding index on sales.product_id
-- Query returns estimated 1,234 rows
-```
-
-## MCP Tools Reference
-
-| Tool | Purpose |
-|------|---------|
-| `drizzle_cube_dry_run` | Validate query and preview generated SQL |
-| `drizzle_cube_explain` | Get query execution plan for performance analysis |
-| `drizzle_cube_meta` | Get cube metadata to verify field names |
-| `drizzle_cube_config` | Check API configuration status |
-
-## Output
-- Query validation status
-- Generated SQL (formatted)
-- Cubes and joins involved
-- Execution plan analysis
-- Performance recommendations
-- Suggested fixes for any issues
+3. **Check performance** if the query is slow or the user asks. Call `drizzle_cube_explain`. Look for sequential scans on large tables (suggest an index on the tenant column plus the filtered/joined columns), large row estimates (add `limit` or narrow the `dateRange`), and CTE pre-aggregation behind hasMany joins (expected, not a bug).
+4. **Report.** Give the verdict (valid/invalid, and the root cause in one line), the fixed query, and the generated SQL (trimmed). Add plan highlights and concrete recommendations if you ran explain. If the fix belongs in a cube definition rather than the query, say which file and field.
