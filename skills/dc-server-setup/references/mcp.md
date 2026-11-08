@@ -104,13 +104,15 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { getCubeTools } from 'drizzle-cube/mcp'
+import { mcpAppHtml } from 'drizzle-cube/mcp-app-html' // only if you want the chart app
 import { semanticLayer } from './semantic-layer' // your own SemanticLayerCompiler with cubes registered
 
 const cubeTools = getCubeTools({
   semanticLayer,
   // Called on every tool call. Resolve the tenant from YOUR server's auth, never from tool args.
   getSecurityContext: async () => ({ organisationId: Number(process.env.ANALYTICS_ORG_ID) }),
-  toolPrefix: 'analytics_'
+  toolPrefix: 'analytics_',
+  app: { html: mcpAppHtml } // adds the `chart` tool + its UI resource; omit for no app
 })
 
 const server = new Server({ name: 'my-app', version: '1.0.0' }, { capabilities: { tools: {} } })
@@ -132,5 +134,5 @@ await server.connect(new StdioServerTransport())
 ```
 
 - `getSecurityContext(meta)` receives whatever you pass as the third argument to `handle()`, here the SDK request. Over HTTP transports, read your verified auth from there.
-- `toolPrefix` defaults to `'drizzle_cube_'`. `tools` limits the exposed set (`['discover', 'load']`). `app: true` adds `chart` plus its UI resource. `cubeTools.prompts` and `cubeTools.resources` are there for your `prompts/list` and `resources/list` handlers.
+- `toolPrefix` defaults to `'drizzle_cube_'`. `tools` limits the exposed set (`['discover', 'load']`). `app: { html: mcpAppHtml }` adds `chart` plus its UI resource; locale options go next to `html` (`{ html: mcpAppHtml, defaultLocale: 'nl-NL' }`). Since 0.13.0 `getCubeTools` does not bundle the ~2 MB HTML, and `app: true` throws a `TypeError`. On 0.12 and earlier it took `app: true`. The adapters' `mcp: { app: true }` (section above) is unchanged in every version. `cubeTools.prompts` and `cubeTools.resources` are there for your `prompts/list` and `resources/list` handlers.
 - Returning `cubeTools.handle(...)` directly fails to typecheck against `@modelcontextprotocol/sdk` 1.30, because `MCPToolResult` is an interface with no index signature. That's why the example spreads it into a new object.

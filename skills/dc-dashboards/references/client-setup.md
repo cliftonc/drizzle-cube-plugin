@@ -13,18 +13,20 @@
 ## Install
 
 ```bash
-npm install drizzle-cube react@18 react-dom@18 recharts@^3 d3@^7 react-grid-layout@^2
+npm install drizzle-cube react@18 react-dom@18 recharts@^3 react-is react-grid-layout@^2
 ```
 
 | Package | When you need it |
 |---|---|
-| `react`, `react-dom` 18, `recharts` ^3, `d3` ^7 | Always, for any chart |
-| `react-grid-layout` ^2.1 | Any use of `AnalyticsDashboard`. It is listed as an optional peer, but the dashboard chunk imports it statically, so bundlers fail to resolve it if it isn't installed, whichever layout mode you use |
+| `react`, `react-dom` 18 | Always |
+| `recharts` ^3 + `react-is` | bar, line, area, pie, scatter, radar, radialBar, funnel, sankey, sunburst, treemap, waterfall, measureProfile, i.e. most charts. Optional peer since 0.13.0, so npm no longer installs it for you: list it yourself. Without it those charts show an install placeholder |
+| `react-grid-layout` ^2.1 | `AnalyticsDashboard`'s grid layout (the default). Since 0.13.0, without it the grid shows an install placeholder and `layoutMode: 'rows'` still works. **On 0.12 and earlier, install it for any `AnalyticsDashboard`**: the dashboard imported it statically, so the build failed without it |
 | `@nivo/heatmap` ^0.99 | `heatmap` chart type (loaded lazily) |
-| `d3-shape` | `gauge` chart type |
-| `exceljs` >=4 | `features.xlsExport` |
+| `exceljs` >=4 | `features.xlsExport`. Since 0.13.0 it is not bundled, so install it |
 | `modern-screenshot` ^4.4 | `features.thumbnail` |
 | `@xyflow/react` ^12 + `elkjs` | `drizzle-cube/client/schema` and `features.showSchemaDiagram` |
+
+No `d3`: since 0.13.0 the d3 modules for bubble, activityGrid, treemap and gauge are bundled. On 0.12 and earlier, add `d3@^7`.
 
 Import the stylesheet once at your app entry (or, in a standalone page file where you don't know the entry, in that file):
 

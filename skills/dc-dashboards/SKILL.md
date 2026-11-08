@@ -19,8 +19,8 @@ Contents: [Canonical page](#canonical-page) · [Canonical config](#canonical-con
 
 ## Canonical page
 
-Install `drizzle-cube react@18 react-dom@18 recharts@^3 d3@^7 react-grid-layout@^2`.
-`react-grid-layout` is listed as optional, but the dashboard imports it statically.
+Install `drizzle-cube react@18 react-dom@18 recharts@^3 react-is react-grid-layout@^2` (on drizzle-cube 0.12 and earlier, add `d3@^7`).
+All but React are optional peers that npm won't install for you: list them. `react-grid-layout` drives the default grid layout.
 
 ```tsx
 // SalesDashboardPage.tsx

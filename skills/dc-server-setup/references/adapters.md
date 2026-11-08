@@ -274,5 +274,5 @@ With `semanticLayer` set, any `cubes`, `cache`, `rlsSetup`, `engineType`, `drizz
 ## 8. CORS and status codes
 
 - If the browser client is on a different origin, set the adapter's `cors` option or your framework's CORS middleware, and include `Authorization` in the allowed headers. Your auth middleware must let `OPTIONS` through.
-- `cors` covers REST only. Browser calls to `/mcp` also have to pass `mcp.allowedOrigins` (mcp.md).
+- The adapter's `cors` applies to all its routes, `/mcp` included. `/mcp` also checks the request's `Origin` against `mcp.allowedOrigins` (mcp.md), so a browser origin calling `/mcp` must be in both. If you list `allowHeaders` yourself, include `Authorization` and the `Mcp-*` headers.
 - Status codes: validation errors return 400 `{ error }`. Execution errors return 500. A throwing `extractSecurityContext` returns 500, which is why auth lives in middleware.

@@ -64,7 +64,7 @@ cd evals/fixtures/app && npm install
 
 To test a new drizzle-cube release, bump `drizzle-cube` in `fixtures/app/package.json` and reinstall. To test an unreleased build, run `npm run build && npm pack --pack-destination /tmp` in the drizzle-cube repo, then `npm i /tmp/drizzle-cube-*.tgz` in `fixtures/app`, and put the `^x.y.z` spec back in `package.json` afterwards (`node_modules` keeps the build until the next `npm install`). Also update `golden/cubes.ts` if the API changed. It must typecheck: `npx tsc --noEmit -p evals/fixtures/app`.
 
-**Iteration 2 ran against a pre-release build** (drizzle-cube branch `fix/silent-query-drops`, packed as 0.9.6) that fixes most of 0.9.6's silent query drops. The next drizzle-cube release should become the pinned version; re-run the evals then.
+The fixture is pinned to drizzle-cube `^0.13.0`. (Iteration 2 ran against a pre-release 0.9.6 build with the silent-query-drop fixes.)
 
 ## Running
 

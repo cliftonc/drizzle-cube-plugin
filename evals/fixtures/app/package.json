@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "d3": "^7.9.0",
-    "drizzle-cube": "^0.9.6",
+    "drizzle-cube": "^0.13.0",
     "drizzle-orm": "^0.45.0",
     "express": "^5.0.0",
     "fastify": "^5.0.0",
